@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AEGIS Relief Nexus — AI Emergency Supply & Multi-Agent Logistics</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Command Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L3 7v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-9-5z"/>
+            <path d="M12 8v8M8 12h8"/>
+          </svg>
+        </div>
+        <div>
+          <h1>AEGIS RELIEF NEXUS</h1>
+          <span class="subtitle">Multi-Agent Emergency Supply Chain &amp; Safe-Route Command</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="sim-clock">
+          <span class="live-dot" id="ws-dot"></span>
+          <span id="sim-time">08:00</span>
+          <span class="tick-badge" id="sim-tick">T+0</span>
+        </div>
+
+        <select id="scenario-select" class="control-select" title="Select Emergency Scenario">
+          <option value="cyclone_flood">Cyclone &amp; Coastal Riverine Flood</option>
+          <option value="earthquake_landslide">Mountain Quake &amp; Landslide Cut-Off</option>
+          <option value="urban_grid_surge">Urban Grid Failure &amp; Supply Surge</option>
+        </select>
+
+        <div class="btn-group">
+          <button id="btn-play-pause" class="btn btn-primary" title="Play / Pause Simulation">Pause</button>
+          <button id="btn-step" class="btn btn-ghost" title="Advance 1 Simulation Tick">+1 Step</button>
+          <button class="btn btn-ghost speed-btn active" data-speed="1">1x</button>
+          <button class="btn btn-ghost speed-btn" data-speed="2">2x</button>
+          <button class="btn btn-ghost speed-btn" data-speed="5">5x</button>
+        </div>
+
+        <button id="btn-mode" class="btn btn-mode autonomous" title="Toggle Autonomous vs Human-in-the-Loop Approval">
+          <span class="mode-dot"></span>
+          <span id="mode-label">Autonomous AI</span>
+        </button>
+
+        <button id="btn-sitrep" class="btn btn-accent">AI SitRep</button>
+      </div>
+    </header>
+
+    <!-- KPI Strip -->
+    <section class="kpi-strip" aria-label="Operational Telemetry">
+      <div class="kpi-card">
+        <span class="kpi-label">Active Convoys</span>
+        <strong class="kpi-value cyan" id="kpi-active">0</strong>
+        <span class="kpi-sub" id="kpi-pending">0 awaiting approval</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Delivered Missions</span>
+        <strong class="kpi-value emerald" id="kpi-delivered">0</strong>
+        <span class="kpi-sub" id="kpi-served">0 people assisted</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Safe Route Compliance</span>
+        <strong class="kpi-value cyan" id="kpi-compliance">100%</strong>
+        <span class="kpi-sub" id="kpi-avg-eta">Avg ETA: 0m</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Critical Needs Met</span>
+        <strong class="kpi-value amber" id="kpi-needs">0%</strong>
+        <span class="kpi-sub" id="kpi-fleet">Fleet Util: 0%</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Blocked Corridors</span>
+        <strong class="kpi-value rose" id="kpi-blocked">0</strong>
+        <span class="kpi-sub" id="kpi-hazards">0 active hazards</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Dynamic Reroutes</span>
+        <strong class="kpi-value violet" id="kpi-reroutes">0</strong>
+        <span class="kpi-sub">Hazard-avoidance detours</span>
+      </div>
+    </section>
+
+    <!-- Main 3-Column Workspace -->
+    <main class="workspace">
+      <!-- Left Panel: Demand, Suppliers, Fleet -->
+      <aside class="panel left-panel">
+        <div class="panel-tabs">
+          <button class="tab-btn active" data-left-tab="demand">Demand Zones</button>
+          <button class="tab-btn" data-left-tab="suppliers">Suppliers</button>
+          <button class="tab-btn" data-left-tab="fleet">Fleet</button>
+        </div>
+        <div class="panel-body" id="left-panel-content"></div>
+      </aside>
+
+      <!-- Center Panel: Interactive Tactical Map + Command Console -->
+      <section class="center-column">
+        <div class="map-toolbar">
+          <div class="tool-pills">
+            <span class="toolbar-title">Map Tool:</span>
+            <button class="tool-btn active" data-tool="inspect">Inspect / Toggle Road</button>
+            <button class="tool-btn" data-tool="FLOOD">+ Inject Flood</button>
+            <button class="tool-btn" data-tool="CYCLONE_WIND">+ Inject Cyclone</button>
+            <button class="tool-btn" data-tool="LANDSLIDE">+ Inject Landslide</button>
+          </div>
+          <div class="map-legend">
+            <span class="legend-item"><i class="dot clear"></i>Clear</span>
+            <span class="legend-item"><i class="dot warn"></i>Hazard</span>
+            <span class="legend-item"><i class="dot closed"></i>Closed</span>
+            <span class="legend-item"><i class="dot route"></i>Active Route</span>
+            <span class="legend-item"><i class="dot air"></i>UAV Airlift</span>
+          </div>
+        </div>
+
+        <div class="map-container" id="map-container">
+          <svg id="tactical-map" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <radialGradient id="grad-flood" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.48" />
+                <stop offset="65%" stop-color="#0284c7" stop-opacity="0.22" />
+                <stop offset="100%" stop-color="#0284c7" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="grad-cyclone" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#a855f7" stop-opacity="0.45" />
+                <stop offset="65%" stop-color="#7e22ce" stop-opacity="0.20" />
+                <stop offset="100%" stop-color="#7e22ce" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="grad-landslide" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#f97316" stop-opacity="0.48" />
+                <stop offset="65%" stop-color="#c2410c" stop-opacity="0.22" />
+                <stop offset="100%" stop-color="#c2410c" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="grad-outage" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#f43f5e" stop-opacity="0.42" />
+                <stop offset="65%" stop-color="#be123c" stop-opacity="0.18" />
+                <stop offset="100%" stop-color="#be123c" stop-opacity="0" />
+              </radialGradient>
+              <pattern id="tactical-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.6" stroke-opacity="0.45"/>
+              </pattern>
+            </defs>
+
+            <!-- Terrain & Grid Background -->
+            <rect width="1000" height="640" fill="#070d17" />
+            <rect width="1000" height="640" fill="url(#tactical-grid)" />
+            <!-- Riverine & Coastline Geography -->
+            <path d="M 0 545 Q 240 495 450 565 T 890 545 L 1000 570 L 1000 640 L 0 640 Z" fill="#0a1c2e" opacity="0.7" />
+            <path d="M 60 365 Q 220 330 370 365 T 620 440 T 910 535" fill="none" stroke="#0e3a5c" stroke-width="14" stroke-linecap="round" opacity="0.65" />
+            <path d="M 150 90 Q 340 60 520 120 T 860 110" fill="none" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 6" opacity="0.55" />
+
+            <!-- Dynamic SVG Layers -->
+            <g id="layer-weather"></g>
+            <g id="layer-edges"></g>
+            <g id="layer-routes"></g>
+            <g id="layer-nodes"></g>
+            <g id="layer-vehicles"></g>
+          </svg>
+          <div id="map-tooltip" class="map-tooltip hidden"></div>
+        </div>
+
+        <!-- Operator Natural-Language Command Bar -->
+        <div class="command-console">
+          <form id="command-form" class="command-form">
+            <span class="prompt-tag">AI CMD &gt;</span>
+            <input
+              type="text"
+              id="command-input"
+              placeholder="Try: 'Prioritize Mercy Hospital medical', 'Trigger flood near Riverbend', 'Switch to manual approval', 'Clear hazards'"
+              autocomplete="off"
+            />
+            <button type="submit" class="btn btn-primary">Execute</button>
+          </form>
+          <div class="quick-chips">
+            <button class="chip-btn" data-cmd="Prioritize Mercy General Hospital medical">Surge Mercy Medical</button>
+            <button class="chip-btn" data-cmd="Trigger flood near Riverbend">Flood Riverbend</button>
+            <button class="chip-btn" data-cmd="Clear all hazards">Clear All Hazards</button>
+            <span class="cmd-reply" id="cmd-reply">Multi-agent network ready.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Panel: Multi-Agent Collaboration & Relief Orders -->
+      <aside class="panel right-panel">
+        <div class="agent-network-strip" aria-label="AI Agent Collaboration Network">
+          <div class="agent-node" data-agent="SENTINEL">
+            <span class="agent-dot sentinel"></span>
+            <span>SENTINEL</span>
+          </div>
+          <div class="agent-node" data-agent="SCOUT">
+            <span class="agent-dot scout"></span>
+            <span>SCOUT</span>
+          </div>
+          <div class="agent-node" data-agent="PATHFINDER">
+            <span class="agent-dot pathfinder"></span>
+            <span>PATHFINDER</span>
+          </div>
+          <div class="agent-node" data-agent="DISPATCHER">
+            <span class="agent-dot dispatcher"></span>
+            <span>DISPATCHER</span>
+          </div>
+          <div class="agent-node" data-agent="COORDINATOR">
+            <span class="agent-dot coordinator"></span>
+            <span>COORDINATOR</span>
+          </div>
+        </div>
+
+        <div class="panel-tabs">
+          <button class="tab-btn active" data-right-tab="orders">Relief Orders</button>
+          <button class="tab-btn" data-right-tab="comms">Agent Comms Bus</button>
+        </div>
+        <div class="panel-body" id="right-panel-content"></div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- SitRep Modal -->
+  <div id="sitrep-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>AI Tactical Situation Report (SitRep)</h3>
+        <button id="close-sitrep" class="btn btn-ghost">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="api-row">
+          <input type="password" id="gemini-key-input" placeholder="Optional Gemini API Key (uses built-in AI core if empty)" />
+          <button id="refresh-sitrep" class="btn btn-accent">Generate SitRep</button>
+        </div>
+        <div class="sitrep-meta" id="sitrep-source">Source: AEGIS Autonomous Core</div>
+        <pre class="sitrep-output" id="sitrep-output">Generating executive summary...</pre>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
